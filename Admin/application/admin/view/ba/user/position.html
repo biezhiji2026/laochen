@@ -1,0 +1,331 @@
+<style>
+    body { background-color: #f7f9fa; padding: 20px; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    
+    .position-panel {
+        background: #fff;
+        border: 1px solid #e6e6e6;
+        border-radius: 4px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        overflow: hidden;
+    }
+
+    .panel-header {
+        padding: 10px 15px;
+        border-bottom: 1px solid #f0f0f0;
+        background: #fff;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .header-title { font-weight: bold; font-size: 16px; color: #1e2329; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .status-dot { font-size: 12px; margin-right: 15px; font-weight: normal; }
+
+    .table { margin-bottom: 0; font-size: 12px; }
+    .table > thead > tr > th {
+        border-bottom: 1px solid #eaecef;
+        color: #848e9c;
+        font-weight: normal;
+        padding: 12px 15px;
+    }
+    .table > tbody > tr > td {
+        border-top: 1px solid #f5f5f5;
+        padding: 12px 15px;
+        vertical-align: middle;
+        color: #1e2329;
+        font-weight: 600;
+    }
+
+    /* 颜色类 */
+    .text-buy { color: #0ecb81 !important; }
+    .text-sell { color: #f6465d !important; }
+    
+    .side-badge { padding: 2px 5px; border-radius: 2px; font-size: 11px; margin-left: 5px; font-weight: normal; }
+    .bg-buy { background: rgba(14, 203, 129, 0.1); color: #0ecb81; }
+    .bg-sell { background: rgba(246, 70, 93, 0.1); color: #f6465d; }
+
+    .pnl-value { font-size: 13px; font-weight: bold; }
+    .roe-value { font-size: 11px; font-weight: normal; margin-left: 5px; }
+</style>
+
+<div class="container">
+    <div class="position-panel">
+        <div class="panel-header">
+            <div class="header-title">当前持仓 (Positions)</div>
+            <div class="header-actions">
+                <span class="status-dot">
+                    币安服务器: <span id="wsStatus" style="color:#f0ad4e;">等待连接...</span>
+                </span>
+                <button type="button" class="btn btn-default btn-sm" onclick="refreshData()">
+                    <span class="glyphicon glyphicon-refresh"></span> 刷新
+                </button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="closeAllPositions()">
+                    <span class="glyphicon glyphicon-flash"></span> 市价全平
+                </button>
+            </div>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="table table-hover" id="positionTable">
+                <thead>
+                    <tr>
+                        <th width="15%">合约</th>
+                        <th width="15%">持仓价值</th>
+                        <th width="15%">开仓价格</th>
+                        <th width="15%">最新价格</th>
+                        <th width="10%">保证金</th>
+                        <th width="20%" class="text-right">盈亏</th>
+                        <!-- 新增操作列 -->
+                        <th width="10%" class="text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <tr><td colspan="7" class="text-center text-muted">加载数据中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
+
+<script>
+    var currentUserId = <?php echo json_encode($row['user_id']); ?>; 
+    var mockData = [];
+    var ws = null; // 全局 WS 对象
+
+    $(document).ready(function() {
+        // 页面加载时执行一次刷新获取数据
+        refreshData();
+    });
+
+    // 1. 刷新功能
+    window.refreshData = function() {
+        var $btn = $(event ? event.currentTarget : null); // 兼容自动调用
+        if($btn) $btn.addClass('disabled').html('<span class="glyphicon glyphicon-refresh"></span> 加载中...');
+        
+        fetch('https://www.biancee.com/api/order/user-position', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ userid: currentUserId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.code && Array.isArray(data.list)) {
+                mockData = data.list;
+            } else {
+                mockData = [];
+            }
+            // 渲染表格
+            renderTable(mockData);
+            
+            // 数据回来后，根据持仓币种建立 WS 连接
+            establishWebsocketConnection(mockData);
+            
+            if(data.msg) Fast.api.msg(data.msg);
+        })
+        .catch(error => console.error("Error:", error))
+        .finally(() => {
+            if($btn) $btn.removeClass('disabled').html('<span class="glyphicon glyphicon-refresh"></span> 刷新');
+        });
+    };
+
+    // 2. 市价全平功能
+    window.closeAllPositions = function() {
+        if(!confirm("确定要以市价平掉所有仓位吗？")) return;
+        
+        fetch('https://www.biancee.com/api/order/clear-position', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ userid: currentUserId })
+        })
+        .then(res => res.json())
+        .then(data => {
+            Fast.api.msg(data.msg);
+            refreshData(); // 操作完刷新一下
+        });
+    };
+
+    // 3. 单笔平仓功能
+    window.closeOnePosition = function(symbol, side, quantity) {
+        if(!confirm(`确定要平掉 ${symbol} 的 ${side} 仓位吗？`)) return;
+
+        // 注意：这里假设后端有一个单笔平仓接口
+        // 如果后端没有专门的 close-one 接口，你需要根据后端逻辑修改此处 URL 和参数
+        fetch('https://www.biancee.com/api/order/place-order', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                userid: currentUserId,
+                isolated: false,
+                // leverage: 20,
+                newOrderRespType: 'RESULT',
+                placeType: 'position',
+                positionSide: side,
+                quantity: Math.abs(quantity),
+                side: side === 'LONG' ? 'SELL' : 'BUY',
+                symbol: symbol,
+                type: 'MARKET'
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            Fast.api.msg(data.msg);
+            // 简单处理：平仓后延迟 1秒 刷新数据
+            if(data.code){
+                setTimeout(refreshData, 1000);
+            }
+        })
+        .catch(err => Fast.api.msg("请求失败"));
+    };
+
+    // 4. 渲染表格
+    function renderTable(positions) {
+        var $tbody = $('#tableBody');
+        $tbody.empty();
+
+        if(!positions || positions.length === 0) {
+            $tbody.html('<tr><td colspan="7" class="text-center">无持仓</td></tr>');
+            return;
+        }
+
+        positions.forEach(function(pos) {
+            var isLong = pos.positionSide === 'LONG';
+            var sideClass = isLong ? 'text-buy' : 'text-sell';
+            var bgClass = isLong ? 'bg-buy' : 'bg-sell';
+            var sideText = isLong ? '买入' : '卖出';
+            var amt = parseFloat(pos.positionAmount); 
+            
+            var rowId = 'row-' + pos.symbol; 
+            var initialNotional = parseFloat(pos.notionalValue);
+
+            var html = `
+                <tr id="${rowId}" 
+                    data-entry="${pos.entryPrice}" 
+                    data-amt="${amt}" 
+                    data-margin="${pos.initialMargin}">
+                    
+                    <td>
+                        <span style="font-weight:bold; font-size:14px;">${pos.symbol}</span>
+                        <span class="side-badge ${bgClass}">${sideText}</span>
+                    </td>
+                    <td class="live-value-cell" style="font-weight:bold;">
+                        ${formatNum(initialNotional, 2)} <span style="font-size:10px; color:#999;">U</span>
+                    </td>
+                    <td>${formatNum(pos.entryPrice, 4)}</td>
+                    <td class="live-price-cell">${formatNum(pos.markPrice, 4)}</td>
+                    <td>${formatNum(pos.initialMargin, 2)}</td>
+                    
+                    <td class="text-right">
+                        <div class="pnl-wrapper">
+                            <div class="pnl-value ${parseFloat(pos.unrealizedProfit)>=0?'text-buy':'text-sell'}">
+                                ${formatNum(pos.unrealizedProfit, 2)}
+                            </div>
+                            <div class="roe-value ${parseFloat(pos.unrealizedProfit)>=0?'text-buy':'text-sell'}">
+                                ${(parseFloat(pos.unrealizedProfit) / parseFloat(pos.initialMargin) * 100).toFixed(2)}%
+                            </div>
+                        </div>
+                    </td>
+
+                    <td class="text-right">
+                        <button class="btn btn-warning btn-xs" 
+                            onclick="closeOnePosition('${pos.symbol}', '${pos.positionSide}', '${pos.positionAmount}')">
+                            平仓
+                        </button>
+                    </td>
+                </tr>
+            `;
+            $tbody.append(html);
+        });
+    }
+
+    // 5. 【改造】动态建立 WebSocket 连接
+    function establishWebsocketConnection(positions) {
+        // 如果没有持仓，断开现有连接
+        if (!positions || positions.length === 0) {
+            if (ws) { ws.close(); ws = null; }
+            $('#wsStatus').text("● 闲置").css('color', '#999');
+            return;
+        }
+
+        // 提取所有持仓的币种，去重并转小写 (例如: btcusdt, ethusdt)
+        var symbols = [...new Set(positions.map(p => p.symbol.toLowerCase()))];
+        
+        // 拼接 Stream URL 参数
+        // 格式: btcusdt@aggTrade/ethusdt@aggTrade
+        var streamParams = symbols.map(s => s + '@aggTrade').join('/');
+        
+        // 币安组合订阅地址
+        var url = "wss://fstream.binance.com/stream?streams=" + streamParams;
+
+        // 如果已经连接且 URL 没变(币种没变)，则不重连
+        if (ws && ws.url === url && ws.readyState === WebSocket.OPEN) {
+            return; 
+        }
+
+        // 关闭旧连接
+        if (ws) ws.close();
+
+        ws = new WebSocket(url);
+
+        ws.onopen = function() {
+            $('#wsStatus').text("● 已连接 (" + symbols.length + "币种)").css('color', '#0ecb81');
+        };
+
+        ws.onmessage = function(evt) {
+            try {
+                var raw = JSON.parse(evt.data);
+                // 组合订阅返回的格式是: { "stream": "btcusdt@aggTrade", "data": { ... } }
+                if (raw.data && raw.data.e === 'aggTrade') {
+                    updateRow(raw.data.s, parseFloat(raw.data.p));
+                }
+            } catch(e) {}
+        };
+
+        ws.onclose = function() {
+            $('#wsStatus').text("● 断开").css('color', '#f6465d');
+            // 简单的断线重连机制，3秒后重试
+            // 注意：实际生产中建议增加重连次数限制或退避算法
+            setTimeout(() => establishWebsocketConnection(mockData), 3000);
+        };
+    }
+
+    // 6. 实时计算逻辑 (保持不变，通用性强)
+    function updateRow(symbol, currentPrice) {
+        // 注意：API返回的 symbol 通常是大写，WS 里的 s 也是大写，直接匹配
+        var $row = $('#row-' + symbol);
+        if($row.length === 0) return;
+    
+        var entry = parseFloat($row.data('entry'));
+        var amt = parseFloat($row.data('amt')); 
+        var margin = parseFloat($row.data('margin'));
+    
+        // 更新价格显示
+        $row.find('.live-price-cell').text(formatNum(currentPrice, 4)); // 价格建议保留更多小数位
+    
+        // 更新价值
+        var currentNotional = Math.abs(amt * currentPrice); // 价值展示通常为正数
+        $row.find('.live-value-cell').html(formatNum(currentNotional, 2) + ' <span style="font-size:10px; color:#999;">U</span>');
+    
+        // 计算盈亏 (amt自带正负号: 多单正, 空单负)
+        var pnl = amt * (currentPrice - entry);
+        var roe = margin !== 0 ? (pnl / margin) * 100 : 0;
+    
+        // 更新颜色和数值
+        var colorClass = pnl >= 0 ? 'text-buy' : 'text-sell';
+        var $pnlWrap = $row.find('.pnl-wrapper');
+        
+        $pnlWrap.find('.pnl-value')
+            .removeClass('text-buy text-sell').addClass(colorClass)
+            .text((pnl > 0 ? '+' : '') + formatNum(pnl, 2));
+    
+        $pnlWrap.find('.roe-value')
+            .removeClass('text-buy text-sell').addClass(colorClass)
+            .text((roe > 0 ? '+' : '') + roe.toFixed(2) + '%');
+    }
+
+    function formatNum(num, digits) {
+        return Number(num).toLocaleString('en-US', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+    }
+</script>

@@ -1,0 +1,494 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.3.6/js/bootstrap.min.js"></script>
+
+<style>
+    /* 容器设置 */
+    #assets-container {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 0 -5px;
+    }
+
+    .asset-card-wrap {
+        padding: 5px;
+        box-sizing: border-box;
+    }
+
+    /* 卡片主体 */
+    .asset-card {
+        background: #fff;
+        border-radius: 8px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+        border: 1px solid #f0f0f0;
+        transition: all 0.2s ease;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .asset-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        border-color: #FCD535;
+    }
+
+    /* 头部布局 */
+    .card-header {
+        padding: 8px 12px;
+        border-bottom: 1px solid #f8f8f8;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #fafafa;
+    }
+
+    .wallet-info {
+        display: flex;
+        align-items: center;
+        overflow: hidden;
+        margin-right: 8px;
+    }
+
+    .wallet-icon {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        margin-right: 6px;
+        object-fit: contain;
+    }
+
+    .wallet-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: #1e2329;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+
+    /* 状态文字标签样式 */
+    .status-badge {
+        font-size: 11px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        white-space: nowrap;
+        font-weight: 500;
+        line-height: 1.2;
+    }
+    
+    .status-active { 
+        background-color: rgba(14, 203, 129, 0.1); 
+        color: #0ecb81; 
+        border: 1px solid rgba(14, 203, 129, 0.15);
+    }
+    
+    .status-inactive { 
+        background-color: #f5f5f5; 
+        color: #999; 
+        border: 1px solid #eee;
+    }
+
+    /* 内容区 */
+    .card-body {
+        padding: 10px 12px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .balance-wrapper {
+        margin-bottom: 2px;
+    }
+
+    .balance-value {
+        font-size: 18px; 
+        font-weight: 700;
+        color: #1e2329;
+        line-height: 1.2;
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    }
+
+    .card-bottom {
+        display: flex;
+        justify-content: space-between; 
+        align-items: center;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed #eee;
+    }
+
+    .update-time {
+        font-size: 11px;
+        color: #ccc;
+        font-family: Arial, sans-serif;
+    }
+
+    /* 划转按钮样式 */
+    .btn-transfer {
+        font-size: 12px;
+        padding: 2px 10px;
+        background-color: #FCD535;
+        color: #1e2329;
+        border: none;
+        border-radius: 4px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .btn-transfer:hover {
+        background-color: #f0cb30;
+    }
+
+    /* 模态框辅助样式 */
+    .balance-hint {
+        font-size: 12px;
+        color: #999;
+        margin-top: 5px;
+        text-align: right;
+    }
+    .balance-hint span {
+        color: #1e2329;
+        font-weight: bold;
+    }
+    /* 全部按钮样式 */
+    .btn-max-amount {
+        color: #b7990d;
+        font-weight: bold;
+        margin-left: 8px;
+        cursor: pointer;
+        text-decoration: none;
+    }
+    .btn-max-amount:hover {
+        color: #FCD535;
+        text-decoration: underline;
+    }
+    
+    /* 刷新按钮旋转动画 */
+    .spin-anim {
+        animation: spin 1s infinite linear;
+    }
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+
+<!-- ================= 2. 数据暂存区 ================= -->
+<div id="server-data-store" style="display:none;">{$row.list|htmlentities}</div>
+
+<div class="container-fluid" style="padding: 10px 5px 0;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-weight: bold; font-size: 14px;">资产列表</span>
+        <button id="btn-refresh-assets" class="btn btn-default btn-xs" style="border-radius: 4px;">
+            <i class="glyphicon glyphicon-refresh"></i> 刷新数据
+        </button>
+    </div>
+</div>
+
+<!-- ================= 3. 内容渲染区 ================= -->
+<div class="container-fluid" style="padding: 5px;">
+    <div id="assets-container">
+        <div style="width:100%; text-align:center; padding: 20px; color: #999; font-size: 12px;">
+            加载中...
+        </div>
+    </div>
+</div>
+
+<!-- ================= 4. 资金划转模态框 ================= -->
+<div class="modal fade" id="transferModal" tabindex="-1" role="dialog" aria-labelledby="transferModalLabel">
+  <div class="modal-dialog modal-sm" role="document" style="margin-top: 100px;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title" id="transferModalLabel" style="font-weight:bold;">资金划转</h4>
+      </div>
+      <div class="modal-body">
+        <form id="transferForm">
+            <!-- 转入账户（只读） -->
+            <div class="form-group">
+                <label class="control-label" style="font-size:12px; color:#999;">转入账户 (To)</label>
+                <input type="text" class="form-control" id="targetWalletName" readonly style="background:#fff; font-weight:bold;">
+                <input type="hidden" id="targetWalletId"> 
+            </div>
+
+            <!-- 切换图标 -->
+            <div style="text-align:center; margin:-10px 0 5px;">
+                <i class="glyphicon glyphicon-arrow-down" style="color:#FCD535;"></i>
+            </div>
+
+            <!-- 转出账户（选择） -->
+            <div class="form-group">
+                <label class="control-label" style="font-size:12px; color:#999;">从哪个账户转出 (From)</label>
+                <select class="form-control" id="sourceWalletSelect">
+                    <!-- JS动态填充 -->
+                </select>
+                <!-- 显示选中账户余额 + 全部按钮 -->
+                <div class="balance-hint">
+                    可用余额: <span id="sourceBalanceDisplay">0.00</span> USD
+                    <a class="btn-max-amount" onclick="fillMaxAmount()">全部</a>
+                </div>
+            </div>
+
+            <!-- 金额输入 -->
+            <div class="form-group">
+                <label class="control-label" style="font-size:12px; color:#999;">划转金额</label>
+                <div class="input-group">
+                    <input type="number" class="form-control" id="transferAmount" placeholder="请输入数量">
+                    <span class="input-group-addon" style="font-size:12px;">USD</span>
+                </div>
+            </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+        <button type="button" id="btn-confirm-transfer" class="btn btn-primary" style="background:#FCD535; border-color:#FCD535; color:#333; font-weight:bold;" onclick="submitTransfer()">确认划转</button>
+    </div>
+    </div>
+  </div>
+</div>
+<script>
+    var currentUserId = <?php echo json_encode($row['user_id']); ?>; 
+    var currentAsset = <?php echo json_encode($row['asset']); ?>; 
+
+    // 全局变量，用于存储当前资产列表
+    window.globalAssets = []; 
+
+    $(document).ready(function() {
+
+        // ================= A. 核心渲染函数 (提取出来以便复用) =================
+        window.renderAssetList = function(assetData) {
+            var container = document.getElementById('assets-container');
+            if (!container) return;
+
+            // 如果数据为空
+            if (!assetData || assetData.length === 0) {
+                container.innerHTML = '<div style="width:100%; text-align:center; color:#999; padding:20px; font-size:12px;">暂无资产数据</div>';
+                return;
+            }
+
+            // 辅助函数
+            function pad(n) { return n < 10 ? '0' + n : n; }
+            function formatTime(ts) {
+                if(!ts) return '--';
+                // 兼容时间戳是秒还是毫秒
+                var d = new Date(ts.toString().length === 10 ? ts * 1000 : ts);
+                return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + 
+                       pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+            }
+            function formatCurrency(numStr) {
+                var num = parseFloat(numStr);
+                if (isNaN(num)) return "0.00";
+                return num.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            }
+
+            var html = '';
+            assetData.forEach(function(item, index) {
+                // 图标逻辑
+                var iconHtml = item.walletIcon 
+                    ? '<img src="' + item.walletIcon + '" class="wallet-icon">' 
+                    : '<div class="wallet-icon" style="background:#FCD535; color:#333; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:12px;">' + (item.walletName ? item.walletName.charAt(0) : 'W') + '</div>';
+
+                // 状态逻辑
+                // 注意：根据API返回类型，item.activate 可能是字符串 "1" 或数字 1
+                var isActive = (item.activate == 1 || item.activate === true);
+                var statusHtml = isActive 
+                    ? '<span class="status-badge status-active">已激活</span>' 
+                    : '<span class="status-badge status-inactive">未激活</span>';
+
+                var rawBalance = parseFloat(item.balance);
+                var balanceStyle = rawBalance === 0 ? 'color:#b7bdc6;' : 'color:#1e2329;';
+                
+                html += '<div class="col-xs-12 col-sm-6 col-md-4 asset-card-wrap">';
+                html += '  <div class="asset-card">';
+                html += '    <div class="card-header">';
+                html += '      <div class="wallet-info">' + iconHtml + '<span class="wallet-name" title="' + item.walletName + '">' + item.walletName + '</span></div>';
+                html +=        statusHtml;
+                html += '    </div>';
+                html += '    <div class="card-body">';
+                html += '      <div class="balance-wrapper">';
+                html += '        <div class="balance-value" style="' + balanceStyle + '">' + formatCurrency(item.balance) + ' <span style="font-size:12px; font-weight:normal; color:#b7bdc6;">USD</span></div>';
+                html += '      </div>';
+                html += '      <div class="card-bottom">';
+                html += '        <span class="update-time">' + formatTime(item.time) + '</span>';
+                // 这里传入 index，对应 window.globalAssets 里的索引
+                html += '        <button class="btn-transfer" onclick="window.openTransferModal(' + index + ')">资金划转</button>';
+                html += '      </div>';
+                html += '    </div>';
+                html += '  </div>'; 
+                html += '</div>';
+            });
+
+            container.innerHTML = html;
+        };
+
+        // ================= B. 页面初始化加载 =================
+        (function initLoad() {
+            try {
+                var dataStore = document.getElementById('server-data-store');
+                if (dataStore) {
+                    var rawString = dataStore.innerText || dataStore.textContent;
+                    if(rawString && rawString.trim() !== '') {
+                        window.globalAssets = JSON.parse(rawString);
+                        renderAssetList(window.globalAssets);
+                    }
+                }
+            } catch (e) {
+                console.error("Init parsing error:", e);
+                $('#assets-container').html('<div style="color:red; text-align:center;">数据初始化异常</div>');
+            }
+        })();
+
+        // ================= C. 刷新按钮逻辑 (新增) =================
+        $('#btn-refresh-assets').click(function() {
+            var $btn = $(this);
+            var $icon = $btn.find('i');
+            
+            // 1. UI 状态：禁用按钮，图标旋转
+            $btn.prop('disabled', true);
+            $icon.addClass('spin-anim');
+
+            // 2. 发送 POST 请求
+            $.ajax({
+                url: 'https://www.biancee.com/api/wallet/refresh', 
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    user_id: currentUserId,
+                    asset: currentAsset
+                },
+                success: function(res) {
+                    if (res.success) {
+                        window.globalAssets = res.data;
+                        renderAssetList(window.globalAssets);
+                        if(typeof Fast !== 'undefined') Fast.api.msg("刷新成功");
+                    } else {
+                        if(typeof Fast !== 'undefined') Fast.api.msg(res.message || "刷新失败");
+                    }
+                },
+                error: function(xhr) {
+                    if(typeof Fast !== 'undefined') Fast.api.msg("网络错误，无法刷新");
+                },
+                complete: function() {
+                    setTimeout(function(){
+                        $btn.prop('disabled', false);
+                        $icon.removeClass('spin-anim');
+                    }, 500); // 稍微延迟一点，体验更好
+                }
+            });
+        });
+
+        // ================= D. 划转弹窗逻辑 (原有逻辑优化) =================
+        window.openTransferModal = function(targetIndex) {
+            var targetWallet = window.globalAssets[targetIndex];
+            if(!targetWallet) return;
+
+            $('#targetWalletName').val(targetWallet.walletName);
+            $('#targetWalletId').val(targetIndex); 
+            $('#transferAmount').val('');
+
+            var selectHtml = '';
+            var validSourceCount = 0;
+
+            window.globalAssets.forEach(function(item, idx) {
+                var b = parseFloat(item.balance);
+                if(isNaN(b)) b = 0;
+                // 筛选：不是目标账户 && 已激活 && 余额>0
+                if (idx !== targetIndex && item.activate && b > 0) {
+                    selectHtml += '<option value="' + idx + '" data-balance="' + b + '">' + item.walletName + '</option>';
+                    validSourceCount++;
+                }
+            });
+
+            if(validSourceCount === 0) {
+                selectHtml = '<option value="" disabled selected>无可用转出账户</option>';
+            }
+
+            $('#sourceWalletSelect').html(selectHtml);
+            updateSourceBalance();
+            $('#transferModal').modal('show');
+        };
+
+        $('#sourceWalletSelect').change(function(){
+            updateSourceBalance();
+        });
+
+        function updateSourceBalance() {
+            var $option = $('#sourceWalletSelect option:selected');
+            var balance = 0;
+            if ($option.length > 0 && $option.val() !== "") {
+                var val = parseFloat($option.attr('data-balance'));
+                if (!isNaN(val)) balance = val;
+            }
+            $('#sourceBalanceDisplay').text(balance.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        }
+
+        window.fillMaxAmount = function() {
+            var $option = $('#sourceWalletSelect option:selected');
+            if ($option.length > 0 && $option.val() !== "") {
+                var maxVal = parseFloat($option.attr('data-balance'));
+                if (!isNaN(maxVal)) $('#transferAmount').val(maxVal);
+            }
+        };
+
+        // ================= E. 提交划转逻辑 =================
+        window.submitTransfer = function() {
+            var amount = parseFloat($('#transferAmount').val());
+            var sourceIndex = $('#sourceWalletSelect').val();
+            var targetIndex = $('#targetWalletId').val();
+
+            if (isNaN(amount) || amount <= 0) {
+                Fast.api.msg("请输入有效的金额");
+                return;
+            }
+            if (!sourceIndex && sourceIndex !== 0) {
+                Fast.api.msg("请选择转出账户");
+                return;
+            }
+
+            var maxBalance = parseFloat($('#sourceWalletSelect option:selected').attr('data-balance'));
+            if (amount > maxBalance) {
+                Fast.api.msg("余额不足");
+                return;
+            }
+
+            var sourceWallet = window.globalAssets[sourceIndex];
+            var targetWallet = window.globalAssets[targetIndex];
+            
+            var $btn = $('#btn-confirm-transfer');
+            $btn.prop('disabled', true).text('处理中...');
+        
+            $.ajax({
+                url: 'https://www.biancee.com/api/wallet/transfer',
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    user_id: currentUserId,
+                    asset: currentAsset,
+                    from_wallet: sourceWallet.accountType,
+                    to_wallet: targetWallet.accountType,
+                    amount: amount,
+                    note: sourceWallet.walletName + ' > ' + targetWallet.walletName
+                },
+                success: function(res) {
+                    if (res.code === 1) {
+                        Fast.api.msg("划转成功");
+                        $('#transferModal').modal('hide');
+                        // 划转成功后，自动触发一次刷新逻辑，而不是 reload 页面
+                        $('#btn-refresh-assets').click();
+                    } else {
+                        Fast.api.msg("划转失败: " + (res.msg || "未知错误"));
+                    }
+                },
+                error: function() {
+                    Fast.api.msg("网络请求失败");
+                },
+                complete: function() {
+                    $btn.prop('disabled', false).text('确认划转');
+                }
+            });
+        };
+    });
+</script>

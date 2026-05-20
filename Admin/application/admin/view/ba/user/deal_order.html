@@ -1,0 +1,585 @@
+<!-- ================== 1. CSS 样式 ================== -->
+<style>
+    /* 基础布局 */
+    .trade-panel-wrapper {
+        display: flex; justify-content: center; align-items: center; width: 100%; padding: 10px 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .trade-panel-clean {
+        background-color: #fff; padding: 15px; width: 100%; max-width: 360px;
+        border: 1px solid #e6e6e6; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    .hidden { display: none !important; }
+
+    /* 头部 - 币种选择 */
+    .panel-header {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #f5f5f5;
+    }
+    .pair-select {
+        font-size: 18px; font-weight: 800; color: #1e2329; border: none; background: transparent; cursor: pointer; outline: none;
+    }
+    .pair-price { font-size: 16px; font-weight: 700; color: #0ecb81; transition: color 0.3s; }
+
+    /* 通用滑块样式 (杠杆 & 仓位共用) */
+    .range-input {
+        -webkit-appearance: none; width: 100%; height: 4px; border-radius: 2px;
+        background: #eaecef; outline: none; margin: 10px 0; cursor: pointer;
+        /* 动态背景填充逻辑在JS中实现 */
+        background-image: linear-gradient(#FCD535, #FCD535);
+        background-size: 0% 100%;
+        background-repeat: no-repeat;
+    }
+    .range-input::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+        background: #fff; border: 4px solid #FCD535; cursor: pointer; 
+        box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: transform 0.1s;
+    }
+    .range-input::-webkit-slider-thumb:active { transform: scale(1.2); }
+
+    /* 杠杆区域 */
+    .leverage-section { margin-bottom: 15px; }
+    .leverage-top { display: flex; justify-content: space-between; font-size: 12px; color: #848e9c; margin-bottom: 0px; }
+    .leverage-val { color: #1e2329; font-weight: 800; font-size: 13px; }
+
+    /* 订单类型 */
+    .order-type-tabs { margin-bottom: 15px; display: flex; border-bottom: 1px solid #f0f0f0; }
+    .type-tab {
+        flex: 1; text-align: center; cursor: pointer; color: #848e9c; font-size: 13px; font-weight: 600; padding-bottom: 8px; margin-bottom: -1px;
+    }
+    .type-tab.active { color: #1e2329; border-bottom: 2px solid #FCD535; }
+
+    /* 输入框 */
+    .input-box {
+        background-color: #f5f5f5; border-radius: 4px; display: flex; align-items: center;
+        padding: 0 10px; height: 38px; margin-bottom: 10px; border: 1px solid transparent; transition: 0.2s;
+    }
+    .input-box.focus { background: #fff; border-color: #FCD535; }
+    .input-box.disabled { opacity: 0.6; cursor: not-allowed; background: #eaecef; }
+    .label-text { color: #848e9c; font-size: 12px; margin-right: 8px; white-space: nowrap; min-width: 30px;}
+    .suffix-text { color: #1e2329; margin-left: 8px; font-weight: bold; font-size: 12px; }
+    .clean-input {
+        flex: 1; background: transparent; border: none; text-align: right;
+        font-size: 14px; color: #1e2329; font-weight: 700; outline: none; width: 100%;
+    }
+
+    /* 底部数据 */
+    .info-group { margin-top: 15px; padding-top: 10px; border-top: 1px dashed #eee; }
+    .info-row { display: flex; justify-content: space-between; font-size: 12px; color: #848e9c; margin-bottom: 6px; }
+    .info-val { color: #1e2329; font-weight: 600; font-family: monospace;}
+    
+    .refresh-btn {
+        cursor: pointer; margin-left: 5px; color: #FCD535; font-size: 12px;
+        transition: transform 0.5s; display: inline-block; top: 1px; position: relative;
+    }
+    .spin { transform: rotate(360deg); }
+
+    /* 按钮 */
+    .btn-row { display: flex; gap: 10px; margin-top: 15px; }
+    .trade-btn {
+        flex: 1; border: none; border-radius: 4px; height: 42px;
+        color: #fff; font-weight: bold; font-size: 14px; cursor: pointer;
+        display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.2;
+    }
+    .trade-btn span { font-size: 11px; font-weight: normal; opacity: 0.9; }
+    .btn-buy { background-color: #0ecb81; }
+    .btn-buy:hover { background-color: #0bb573; }
+    .btn-sell { background-color: #f6465d; }
+    .btn-sell:hover { background-color: #dd3e52; }
+</style>
+
+<!-- ================== 2. HTML 结构 ================== -->
+<div class="trade-panel-wrapper">
+    <div class="trade-panel-clean">
+        
+        <!-- 1. 头部 -->
+        <div class="panel-header">
+            <select id="symbolSelect" class="pair-select" onchange="changeSymbol(this.value)">
+                <option value="BTCUSDT">BTC/USDT</option>
+                <option value="ETHUSDT">ETH/USDT</option>
+                <option value="DOGEUSDT">DOGE/USDT</option>
+            </select>
+            <div class="pair-price" id="livePrice">--.--</div>
+        </div>
+
+        <!-- 2. 杠杆 -->
+        <div class="leverage-section">
+            <div class="leverage-top">
+                <span>杠杆倍数</span>
+                <span class="leverage-val" id="leverageDisplay">20x</span>
+            </div>
+            <!-- 杠杆滑块: 默认最大150，JS会根据币种修改 -->
+            <input type="range" class="range-input" id="inputLeverage" min="1" max="150" value="{$row['leverage']}" step="1">
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#ccc; margin-top:-5px;">
+                <span>1x</span>
+                <span id="maxLevLabel">150x</span>
+            </div>
+        </div>
+
+        <!-- 3. 订单类型 -->
+        <div class="order-type-tabs">
+            <div class="type-tab active" id="typeLimit" onclick="toggleType('LIMIT')">限价单</div>
+            <div class="type-tab" id="typeMarket" onclick="toggleType('MARKET')">市价单</div>
+        </div>
+
+        <!-- 4. 价格 -->
+        <div class="input-box" id="priceGroup">
+            <span class="label-text">价格</span>
+            <input type="number" class="clean-input" id="inputPrice" placeholder="0.00">
+            <span class="suffix-text">USDT</span>
+        </div>
+        <div class="input-box disabled hidden" id="marketHint">
+            <span class="label-text">价格</span>
+            <input type="text" class="clean-input" value="最优市价" disabled style="color:#999; font-size:12px;">
+        </div>
+
+        <!-- 5. 数量 (USDT) -->
+        <div class="input-box">
+            <span class="label-text">金额</span>
+            <input type="number" class="clean-input" id="inputAmount" placeholder="购买数量">
+            <span class="suffix-text">USDT</span>
+        </div>
+
+        <!-- 6. 仓位滑块 (丝滑原生版) -->
+        <div style="padding: 5px 0 15px 0;">
+            <input type="range" class="range-input" id="amountSlider" min="0" max="100" value="0" step="0.1">
+        </div>
+
+        <!-- 7. 详细数据 -->
+        <div class="info-group">
+            <div class="info-row">
+                <span>可用余额 <i class="glyphicon glyphicon-refresh refresh-btn" id="btnRefresh" onclick="refreshBalance()"></i></span>
+                <span class="info-val"><span id="balanceDisplay">{$balance}</span> USDT</span>
+            </div>
+            <div class="info-row">
+                <span>最大可开</span>
+                <span class="info-val">
+                    <span id="maxCoinDisplay">0.00</span> <span id="coinUnitDisplay">BTC</span>
+                    <span style="color:#ccc; font-weight:normal;">/</span> 
+                    <span id="maxUsdtDisplay">0</span> U
+                </span>
+            </div>
+            <div class="info-row" style="color: #666;">
+                <span>预计成交数量</span>
+                <span class="info-val" id="estQtyDisplay" style="color:#1e2329;">0.000</span>
+            </div>
+            <div class="info-row" style="color: #666;">
+                <span>占用保证金</span>
+                <span class="info-val" id="estMarginDisplay" style="color:#1e2329;">0.00</span>
+            </div>
+        </div>
+
+        <!-- 8. 按钮 -->
+        <div class="btn-row">
+            <button type="button" class="trade-btn btn-buy" onclick="submitOrder('BUY')">
+                买入 / 做多
+                <span>看涨</span>
+            </button>
+            <button type="button" class="trade-btn btn-sell" onclick="submitOrder('SELL')">
+                卖出 / 做空
+                <span>看跌</span>
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<!-- ================== 3. JS 逻辑 ================== -->
+<script>
+    // 后端变量
+    var currentUserId = <?php echo json_encode($row['user_id']); ?>;
+    var currentBalance = parseFloat(<?php echo json_encode($balance); ?>) || 0;
+    var initLeverage = parseInt(<?php echo json_encode($row['leverage']); ?>) || 20;
+
+    const coinConfig = {
+        'BTCUSDT': { pricePrec: 1, qtyPrec: 3, coinName: 'BTC', maxLev: 150 },
+        'ETHUSDT': { pricePrec: 2, qtyPrec: 3, coinName: 'ETH', maxLev: 150 },
+        'DOGEUSDT':{ pricePrec: 5, qtyPrec: 0, coinName: 'DOGE', maxLev: 75 } 
+    };
+
+    var state = {
+        symbol: 'BTCUSDT',
+        orderType: 'LIMIT',
+        leverage: initLeverage,
+        price: 0,
+    };
+
+    const generateRandomString = (len) => {
+        const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    };
+    
+    // DOM 元素缓存
+    const els = {
+        levInput: document.getElementById('inputLeverage'),
+        levDisplay: document.getElementById('leverageDisplay'),
+        maxLevLabel: document.getElementById('maxLevLabel'), // 杠杆右下角刻度
+        amtInput: document.getElementById('inputAmount'),
+        amtSlider: document.getElementById('amountSlider'),
+        priceInput: document.getElementById('inputPrice'),
+        maxCoin: document.getElementById('maxCoinDisplay'),
+        maxUsdt: document.getElementById('maxUsdtDisplay'),
+        coinUnit: document.getElementById('coinUnitDisplay'),
+        estQty: document.getElementById('estQtyDisplay'),
+        estMargin: document.getElementById('estMarginDisplay')
+    };
+
+    var ws = null;
+    var isFirstLoad = true;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        // 初始校验杠杆（防止数据库存的是100但当前是DOGE）
+        validateLeverageForSymbol(state.symbol);
+
+        // 初始化显示
+        updateLeverageVisual(state.leverage);
+        els.levInput.value = state.leverage;
+        document.getElementById('balanceDisplay').innerText = currentBalance.toFixed(3);
+        els.coinUnit.innerText = coinConfig[state.symbol].coinName;
+        
+        // 绑定 WebSocket
+        connectWebSocket(state.symbol);
+        
+        setTimeout(function() {
+            refreshBalance();
+        }, 1000);
+    });
+
+    // ================= 2. 杠杆与币种逻辑 =================
+
+    // 校验并调整当前杠杆
+    function validateLeverageForSymbol(symbol) {
+        let config = coinConfig[symbol];
+        
+        // 1. 设置滑块最大值
+        els.levInput.max = config.maxLev;
+        els.maxLevLabel.innerText = config.maxLev + 'x';
+        
+        // 2. 如果当前杠杆超过新币种的上限，强制降级
+        if (state.leverage > config.maxLev) {
+            state.leverage = config.maxLev;
+            els.levInput.value = state.leverage;
+            // 提示用户
+            if(typeof Fast !== 'undefined') Fast.api.msg("已调整至该币种最大杠杆: " + config.maxLev + "x");
+        }
+        
+        updateLeverageVisual(state.leverage);
+    }
+
+    // 切换币种
+    window.changeSymbol = function(symbol) {
+        state.symbol = symbol;
+        state.price = 0;
+        isFirstLoad = true;
+        
+        // 1. 调整杠杆限制
+        validateLeverageForSymbol(symbol);
+
+        // 2. 重置 UI
+        els.priceInput.value = '';
+        els.amtInput.value = '';
+        els.amtSlider.value = 0;
+        updateSliderFill(els.amtSlider);
+        
+        document.getElementById('livePrice').innerText = '--.--';
+        els.coinUnit.innerText = coinConfig[symbol].coinName;
+        
+        // 3. 重连 WS
+        if(ws) ws.close();
+        connectWebSocket(symbol);
+        
+        // 4. 重新计算
+        recalc();
+    };
+
+    // 杠杆拖动监听
+    els.levInput.addEventListener('input', function() {
+        state.leverage = parseInt(this.value);
+        updateLeverageVisual(this.value);
+        recalc();
+    });
+
+    // ================= 3. 金额与计算逻辑 =================
+
+    // 金额输入 (反向同步滑块)
+    els.amtInput.addEventListener('input', function() {
+        recalc(true); // source = 'input'
+    });
+
+    // 滑块拖动 (同步金额)
+    els.amtSlider.addEventListener('input', function() {
+        recalc(false); // source = 'slider'
+    });
+
+    // 价格输入 (重新计算最大数量)
+    els.priceInput.addEventListener('input', function() {
+        recalc();
+    });
+
+    function recalc(isFromInput = false) {
+        // A. 获取执行价格
+        let execPrice = state.price;
+        if (state.orderType === 'LIMIT') {
+            let p = parseFloat(els.priceInput.value);
+            if (p > 0) execPrice = p;
+        }
+        
+        // 如果没有有效价格，停止计算
+        if (execPrice <= 0) return;
+
+        // B. 欧易(OKX) 极限计算公式
+        // 公式推导：Balance = (Position / Leverage) + (Position * FeeRate)
+        // MaxPosition = Balance / ( (1/Leverage) + FeeRate )
+        
+        // 1. 费率设置
+        // 欧易普通用户Taker费率为 0.05% (0.0005)，部分计算可能会预留到 0.075%
+        // 这里我们使用 0.0006 作为综合预估，这能得到最接近 468 的结果
+        // 之前偏低是因为加了 0.002 ~ 0.01 的 buffer
+        const feeRate = 0.0006; 
+        
+        // 2. 缓冲设置
+        // 限价单(LIMIT) 缓冲设为 0，追求最大值
+        // 市价单(MARKET) 稍微预留一点点 (0.1%) 防止价格瞬间跳变
+        let bufferRate = 0;
+        if (state.orderType === 'MARKET') {
+             bufferRate = 0.001; 
+        }
+
+        // 3. 计算分母：资金占用率
+        let costRate = (1 / state.leverage) + feeRate + bufferRate;
+
+        // 4. 计算最大名义价值 (USDT)
+        // 例如：24.09 / (0.05 + 0.0006) ≈ 476 (理论极限)
+        // 考虑到交易所内部会有极小的截断误差，这个值会非常接近欧易显示的数值
+        let maxNotional = currentBalance / costRate;
+
+        // 5. 换算为最大数量 (Coin) 并处理精度 (向下取整)
+        let config = coinConfig[state.symbol];
+        // 计算 10 的 -N 次方 (例如精度3，stepSize = 0.001)
+        let stepSize = Math.pow(10, -config.qtyPrec);
+        
+        let maxQtyRaw = maxNotional / execPrice;
+        
+        // 使用 epsilon 修正浮点数精度问题，然后向下取整
+        let maxQty = Math.floor((maxQtyRaw + 0.000000001) / stepSize) * stepSize;
+        if (maxQty < 0) maxQty = 0;
+
+        // 6. 根据取整后的数量，反推修正后的最大金额 (USDT)
+        // 这步很重要，因为数量必须符合精度，所以金额也会略微减少
+        maxNotional = maxQty * execPrice;
+
+        // --- 以下 UI 同步逻辑保持不变 ---
+        
+        let currentInputVal = parseFloat(els.amtInput.value) || 0;
+        let sliderVal = parseFloat(els.amtSlider.value) || 0;
+
+        if (isFromInput) {
+            // 输入框 -> 滑块
+            let percent = 0;
+            if (maxNotional > 0) percent = (currentInputVal / maxNotional) * 100;
+            // 限制 0-100
+            percent = Math.min(Math.max(percent, 0), 100);
+            
+            els.amtSlider.value = percent;
+            updateSliderFill(els.amtSlider);
+        } else {
+            // 滑块 -> 输入框
+            let targetNotional = maxNotional * (sliderVal / 100);
+            
+            // 数量取整逻辑
+            let targetQtyRaw = targetNotional / execPrice;
+            let targetQty = Math.floor((targetQtyRaw + 0.000000001) / stepSize) * stepSize;
+            let validAmount = targetQty * execPrice;
+
+            if (validAmount < 0) validAmount = 0;
+            
+            // 如果滑块拉满，直接使用最大计算值
+            if (sliderVal >= 100) validAmount = maxNotional; 
+
+            if (sliderVal > 0) {
+                els.amtInput.value = validAmount.toFixed(2);
+            } else {
+                els.amtInput.value = '';
+            }
+            currentInputVal = validAmount;
+            updateSliderFill(els.amtSlider);
+        }
+
+        // 显示数据更新
+        els.maxUsdt.innerText = maxNotional.toFixed(2);
+        els.maxCoin.innerText = maxQty.toFixed(config.qtyPrec);
+        
+        let initialMargin = currentInputVal / state.leverage;
+        els.estMargin.innerText = initialMargin.toFixed(2);
+
+        let estQty = currentInputVal / execPrice;
+        els.estQty.innerText = estQty.toFixed(config.qtyPrec) + " " + config.coinName;
+    }
+
+    // ================= 4. UI 辅助逻辑 =================
+
+    // 更新滑块背景颜色 (实现左边亮右边暗)
+    function updateSliderFill(el) {
+        // 注意：这里需要动态获取当前的 max 和 min
+        let max = parseFloat(el.max);
+        let min = parseFloat(el.min);
+        let val = (el.value - min) / (max - min);
+        let percent = val * 100;
+        el.style.backgroundSize = percent + '% 100%';
+    }
+    
+    // 更新杠杆显示文本及颜色条
+    function updateLeverageVisual(val) {
+        els.levDisplay.innerText = val + 'x';
+        updateSliderFill(els.levInput);
+    }
+
+    // 切换订单类型
+    window.toggleType = function(type) {
+        state.orderType = type;
+        document.querySelectorAll('.type-tab').forEach(el => el.classList.remove('active'));
+        
+        if(type === 'LIMIT') {
+            document.getElementById('typeLimit').classList.add('active');
+            document.getElementById('priceGroup').classList.remove('hidden');
+            document.getElementById('marketHint').classList.add('hidden');
+        } else {
+            document.getElementById('typeMarket').classList.add('active');
+            document.getElementById('priceGroup').classList.add('hidden');
+            document.getElementById('marketHint').classList.remove('hidden');
+        }
+        recalc(); 
+    };
+
+    // 刷新余额
+    window.refreshBalance = function() {
+        var btn = document.getElementById('btnRefresh');
+        btn.classList.add('spin'); 
+
+        const params = new URLSearchParams();
+        params.append('user_id', currentUserId);
+        params.append('asset', 'USDT');
+        params.append('account_type', 'FUTURE');
+        fetch('https://www.biancee.com/api/wallet/refresh', {
+            method: 'POST',
+            body: params
+        })
+        .then(res => res.json())
+        .then(data => {
+            if(data.success) {
+                currentBalance = parseFloat(data.data.free);
+                document.getElementById('balanceDisplay').innerText = currentBalance.toFixed(3);
+                recalc();
+                Fast.api.msg("余额已更新");
+            } else {
+                Fast.api.msg(data.message || "刷新失败");
+            }
+        })
+        .finally(() => {
+            setTimeout(() => { btn.classList.remove('spin'); }, 800);
+        });
+    };
+
+    // ================= 5. WebSocket & 提交 =================
+
+    function connectWebSocket(symbol) {
+        var pair = symbol.toLowerCase();
+        var streamUrl = "wss://fstream.binance.com/ws/" + pair + "@aggTrade";
+        ws = new WebSocket(streamUrl);
+
+        ws.onmessage = function(event) {
+            var data = JSON.parse(event.data);
+            if (data.e === 'aggTrade' && data.p) {
+                var rawPrice = parseFloat(data.p);
+                state.price = rawPrice;
+                
+                var prec = coinConfig[state.symbol].pricePrec;
+                var displayPrice = rawPrice.toFixed(prec);
+                var priceEl = document.getElementById('livePrice');
+                
+                if(priceEl.dataset.last && rawPrice > parseFloat(priceEl.dataset.last))
+                    priceEl.style.color = "#0ecb81";
+                else if(priceEl.dataset.last && rawPrice < parseFloat(priceEl.dataset.last))
+                    priceEl.style.color = "#f6465d";
+                
+                priceEl.innerText = displayPrice;
+                priceEl.dataset.last = rawPrice;
+
+                if (isFirstLoad && state.orderType === 'LIMIT') {
+                    els.priceInput.value = displayPrice;
+                    recalc();
+                    isFirstLoad = false;
+                }
+                
+                // 市价单实时更新计算
+                if(state.orderType === 'MARKET') recalc();
+            }
+        };
+    }
+    
+    // 点击价格填入
+    document.getElementById('livePrice').addEventListener('click', function() {
+        if(state.orderType === 'LIMIT') {
+            els.priceInput.value = this.innerText;
+            recalc();
+        }
+    });
+
+    // 提交订单
+    window.submitOrder = function(side) {
+        var price = state.orderType === 'LIMIT' ? els.priceInput.value : null;
+        if(state.orderType === 'LIMIT' && !price) {
+            Fast.api.msg("请输入价格"); return;
+        }
+
+        var usdtAmount = parseFloat(els.amtInput.value);
+        if(!usdtAmount || usdtAmount <= 0) {
+            Fast.api.msg("请输入下单金额"); return;
+        }
+        
+        var execPrice = state.orderType === 'LIMIT' ? parseFloat(price) : state.price;
+        var qty = usdtAmount / execPrice;
+        var qtyPrec = coinConfig[state.symbol].qtyPrec;
+        qty = qty.toFixed(qtyPrec);
+
+        var payload = {
+            userid: currentUserId,
+            symbol: state.symbol,
+            type: state.orderType,
+            side: side,
+            positionSide: side === 'BUY' ? 'LONG' : 'SHORT',
+            leverage: state.leverage,
+            quantity: qty,
+            newClientOrderId: "web_" + generateRandomString(23)
+        };
+        
+        if(state.orderType === 'LIMIT'){
+            payload.price = price;
+            payload.timeInForce = 'GTC';
+            
+        }
+        
+        fetch('https://www.biancee.com/api/order/place-order', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP 错误! 状态码: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.msg.includes("杠杆")) {
+                alert(data.msg);
+                return;
+            }
+            Fast.api.msg(data.msg);
+            setTimeout(function() {
+                refreshBalance();
+            }, 3000);
+        })
+        .catch(error => Fast.api.msg("网络请求失败，请稍后重试。"));
+    };
+</script>

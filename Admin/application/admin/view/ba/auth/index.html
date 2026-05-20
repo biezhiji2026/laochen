@@ -1,0 +1,282 @@
+<style>
+    body { background-color: #f7f8fa; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 20px 0; }
+    #card-container { display: flex; flex-wrap: wrap; margin: 0 -5px; }
+    .card-wrap { padding: 5px; box-sizing: border-box; margin-bottom: 10px; }
+    
+    /* 卡片核心样式 */
+    .security-card { background: #fff; border-radius: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05); border: 1px solid #f0f0f0; transition: all 0.2s ease; height: 100%; min-height: 160px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+    .security-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); border-color: #FCD535; }
+    
+    /* 头部 */
+    .card-header-custom { padding: 10px 12px; border-bottom: 1px solid #f8f8f8; display: flex; align-items: center; justify-content: space-between; background: #fafafa; }
+    .creator-info { display: flex; align-items: center; overflow: hidden; margin-right: 8px; }
+    .creator-avatar { width: 24px; height: 24px; border-radius: 50%; margin-right: 8px; background: #FCD535; color: #333; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; text-transform: uppercase; }
+    .creator-name { font-size: 14px; font-weight: 600; color: #1e2329; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    
+    /* 状态 */
+    .status-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; white-space: nowrap; font-weight: 500; line-height: 1.2; }
+    .status-active { background-color: rgba(14, 203, 129, 0.1); color: #0ecb81; border: 1px solid rgba(14, 203, 129, 0.15); }
+    .status-inactive { background-color: #f5f5f5; color: #999; border: 1px solid #eee; }
+    
+    /* 内容主体 */
+    .card-body-custom { padding: 15px 12px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .code-wrapper { margin-bottom: 5px; }
+    .code-value { font-size: 22px; font-weight: 700; color: #1e2329; line-height: 1.2; font-family: Consolas, Monaco, monospace; letter-spacing: 2px; }
+    .code-label { font-size: 12px; color: #b7bdc6; margin-bottom: 4px; }
+    
+    /* 底部 */
+    .card-bottom-custom { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #eee; }
+    .time-info { font-size: 11px; color: #ccc; font-family: Arial, sans-serif; }
+    
+    /* 删除按钮 */
+    .btn-del { font-size: 12px; padding: 4px 12px; border: 1px solid #fadbd8; border-radius: 4px; font-weight: 600; cursor: pointer; transition: all 0.2s; outline: none; background-color: #fdf2f2; color: #d9534f; }
+    .btn-del:hover { background-color: #d9534f; color: #fff; border-color: #d9534f; }
+    
+    /* 添加按钮卡片 */
+    .add-card { border: 1px dashed #d0d0d0; background: #fafafa; justify-content: center; align-items: center; cursor: pointer; color: #999; }
+    .add-card:hover { border-color: #FCD535; color: #b7990d; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); }
+    .add-icon { font-size: 32px; margin-bottom: 8px; font-weight: 100; }
+    .add-text { font-size: 14px; font-weight: bold; }
+</style>
+<div class="panel panel-default panel-intro">
+    {:build_heading()}
+
+    <div class="panel-body">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-12">
+                    <h4 style="font-weight: bold; margin-bottom: 20px; border-left: 4px solid #FCD535; padding-left: 10px;">
+                        安全码管理列表
+                    </h4>
+                </div>
+            </div>
+        
+            <div id="card-container">
+                <div class="col-xs-12 text-center text-muted" style="padding: 20px;">加载中...</div>
+            </div>
+        </div>
+        
+        <!-- 添加模态框 -->
+        <div class="modal fade" id="addModal" tabindex="-1" role="dialog" data-backdrop="static">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                        <h4 class="modal-title" style="font-weight: bold;">新增安全码</h4>
+                    </div>
+                    <div class="modal-body">
+                        <form id="authForm">
+                            <div class="form-group">
+                                <label class="text-muted">创建者</label>
+                                <input type="text" class="form-control" id="creator" readonly style="background-color: #eee; cursor: not-allowed; color: #555;">
+                            </div>
+                            <div class="form-group">
+                                <label class="text-muted">安全码</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="authCode" maxlength="8" placeholder="手动输入或点击生成" style="font-family: monospace; font-weight: bold; font-size: 16px; letter-spacing: 1px;">
+                                    <span class="input-group-addon" style="cursor: pointer; background: #FCD535; border-color: #FCD535; font-weight: bold; color: #333;" onclick="generateCode()">随机生成</span>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" id="btn-save" data-loading-text="提交中..." style="background: #FCD535; border-color: #FCD535; color: #333; font-weight: bold;">确认添加</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 删除确认模态框 -->
+        <div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" data-backdrop="static">
+            <div class="modal-dialog modal-sm" style="margin-top: 100px;">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                        <h4 class="modal-title text-danger">删除确认</h4>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="del-id-val">
+                        确定要删除安全码 <strong id="del-code-display"></strong> 吗？
+                        <p class="text-muted" style="font-size: 12px; margin-top: 5px;">此操作不可恢复。</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-danger" id="btn-confirm-del" data-loading-text="删除中...">删除</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+<script>
+    var CURRENT_USER = "Admin_User";
+    
+    // API 地址
+    var API_URL = {
+        LIST:   'auth/index',   
+        ADD:    'ba/auth/add',   
+        DELETE: 'ba/auth/del/ids/' 
+    };
+
+    $(document).ready(function() {
+        loadList();
+
+        $('#btn-save').click(function() { submitAdd(); });
+        $('#btn-confirm-del').click(function() { submitDelete(); });
+    });
+
+    function loadList() {
+        $('#card-container').html('<div class="col-xs-12 text-center text-muted" style="padding:40px;">加载中...</div>');
+        $.ajax({
+            url: API_URL.LIST,
+            type: 'POST',
+            dataType: 'json',
+            success: function(res) {
+                renderCards(res.rows);
+                CURRENT_USER = res.user;
+            },
+            error: function(xhr, status, error) {
+                $('#card-container').html('<div class="col-xs-12 text-center text-danger" style="padding:40px;">网络错误，请稍后刷新重试</div>');
+            }
+        });
+    }
+
+    function submitAdd() {
+        var $btn = $('#btn-save');
+        var creator = $('#creator').val();
+        var code = $('#authCode').val().toUpperCase();
+
+        if(!code) {
+            Fast.api.msg("错误: 安全码不能为空");
+            return;
+        }
+
+        $btn.button('loading');
+
+        $.ajax({
+            url: API_URL.ADD, 
+            type: 'POST',
+            dataType: 'json',
+            data: { code: code },
+            success: function(res) {
+                if (res.code === 1) {
+                    $('#addModal').modal('hide');
+                    location.reload(); 
+                } else {
+                    Fast.api.msg("失败: " + res.msg);
+                }
+            },
+            error: function(xhr, status, error) {
+                Fast.api.msg("网络异常: " + error);
+            },
+            complete: function() {
+                $btn.button('reset');
+            }
+        });
+    }
+
+    function submitDelete() {
+        var $btn = $('#btn-confirm-del');
+        var id = $('#del-id-val').val();
+        if(!id) return;
+        $btn.button('loading');
+        $.ajax({
+            url: API_URL.DELETE+id,
+            type: 'POST',
+            dataType: 'json',
+            success: function(res) {
+                if (res.code === 1) {
+                    $('#deleteModal').modal('hide');
+                    location.reload();
+                } else {
+                    Fast.api.msg("删除失败: " + res.msg);
+                }
+            },
+            error: function(xhr, status, error) {
+                Fast.api.msg("系统异常");
+            },
+            complete: function() {
+                $btn.button('reset');
+            }
+        });
+    }
+
+    function renderCards(listData) {
+        var html = '';
+
+        if (!listData || listData.length === 0) {
+            html += '<div class="col-xs-12 text-center text-muted" style="padding:40px;">暂无安全码，请点击添加</div>';
+        } else {
+            listData.forEach(function(item) {
+                var avatarLetter = item.creator.charAt(0).toUpperCase();
+                
+                var statusHtml = item.count > 0 
+                    ? '<span class="status-badge status-active">活跃 (' + item.count + ')</span>' 
+                    : '<span class="status-badge status-inactive">未使用</span>';
+
+                var timeDisplay = item.lasttime 
+                    ? '上次访问: ' + new Date(item.lasttime * 1000).toLocaleString('zh-CN', { hour12: false }) 
+                    : '创建时间: ' + new Date(item.createtime * 1000).toLocaleString('zh-CN', { hour12: false });
+                    
+                html += `
+                <div class="col-xs-12 col-sm-6 col-md-4 col-lg-3 card-wrap">
+                    <div class="security-card">
+                        <div class="card-header-custom">
+                            <div class="creator-info">
+                                <div class="creator-avatar">${avatarLetter}</div>
+                                <span class="creator-name" title="${item.creator}">${item.creator}</span>
+                            </div>
+                            ${statusHtml}
+                        </div>
+                        <div class="card-body-custom">
+                            <div class="code-wrapper">
+                                <div class="code-label">AUTH CODE</div>
+                                <div class="code-value">${item.code}</div>
+                            </div>
+                            <div class="card-bottom-custom">
+                                <span class="time-info">${timeDisplay}</span>
+                                <button class="btn-del" onclick="openDelete(${item.id}, '${item.code}')">删除</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            });
+        }
+        
+        // 始终追加“添加按钮”在最后
+        html += `
+        <div class="col-xs-12 col-sm-6 col-md-4 col-lg-3 card-wrap">
+            <div class="security-card add-card" onclick="openAdd()">
+                <div class="add-icon">+</div>
+                <div class="add-text">添加安全码</div>
+            </div>
+        </div>`;
+
+        $('#card-container').html(html);
+    }
+
+    window.openAdd = function() {
+        $('#creator').val(CURRENT_USER);
+        generateCode(); 
+        $('#addModal').modal('show');
+    };
+
+    window.openDelete = function(id, code) {
+        $('#del-id-val').val(id);
+        $('#del-code-display').text(code);
+        $('#deleteModal').modal('show');
+    };
+
+    window.generateCode = function() {
+        var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        var result = '';
+        for (var i = 0; i < 8; i++) {
+            result += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        $('#authCode').val(result);
+    };
+
+</script>

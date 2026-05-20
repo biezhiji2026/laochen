@@ -1,0 +1,373 @@
+<style>
+    /* 局部样式变量 */
+    .asset-dashboard-wrapper {
+        --primary-color: #000000;
+        --accent-color: #FCD535;
+        --bg-color: #f7f9fa;
+        --card-bg: #ffffff;
+        --text-main: #1e2329;
+        --text-sub: #848e9c;
+        --btn-gray-bg: #EAECEF;
+        --btn-gray-hover: #d3d5d8;
+        --danger-bg: rgba(246, 70, 93, 0.1);
+        --danger-text: #f6465d;
+        --success-bg: rgba(14, 203, 129, 0.1);
+        --success-text: #0ecb81;
+        --border-color: #eaecef;
+    }
+
+    .asset-dashboard-wrapper {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        color: var(--text-main);
+        padding: 10px 0;
+    }
+
+    /* 顶部布局 */
+    .ad-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .ad-total-label { font-size: 12px; color: var(--text-sub); }
+    .ad-total-amount { font-size: 22px; font-weight: 700; color: var(--text-main); line-height: 1.2; }
+    .ad-total-amount span { font-size: 12px; font-weight: 400; color: var(--text-sub); margin-left: 4px; }
+
+    /* 按钮组 */
+    .ad-actions { display: flex; gap: 8px; }
+
+    .ad-btn {
+        border: none;
+        padding: 6px 14px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        outline: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px; /* 图标文字间距 */
+    }
+    .ad-btn:active { transform: scale(0.96); }
+    .ad-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+
+    /* 颜色变体 */
+    .ad-btn-primary { background-color: var(--accent-color); color: var(--text-main); }
+    .ad-btn-primary:hover { background-color: #f0c929; }
+
+    .ad-btn-secondary { background-color: var(--btn-gray-bg); color: var(--text-main); }
+    .ad-btn-secondary:hover { background-color: var(--btn-gray-hover); }
+
+    .ad-btn-danger { background-color: var(--danger-bg); color: var(--danger-text); }
+    .ad-btn-danger:hover { background-color: rgba(246, 70, 93, 0.2); }
+
+    .ad-btn-success { background-color: var(--success-bg); color: var(--success-text); }
+    .ad-btn-success:hover { background-color: rgba(14, 203, 129, 0.2); }
+
+    /* 网格布局 */
+    .ad-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 12px;
+    }
+
+    .ad-card {
+        background: var(--card-bg);
+        border-radius: 8px;
+        padding: 12px 14px;
+        border: 1px solid var(--border-color);
+        box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        transition: all 0.2s;
+        display: flex;
+        flex-direction: column;
+    }
+    .ad-card:hover { border-color: var(--accent-color); transform: translateY(-2px); }
+
+    .ad-card-header {
+        display: flex; align-items: center; margin-bottom: 8px; padding-bottom: 8px;
+        border-bottom: 1px dashed var(--border-color);
+    }
+    .ad-icon { width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; }
+    .ad-name { font-weight: 600; font-size: 13px; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+    
+    .ad-card-balance { margin-bottom: 6px; }
+    .ad-balance-label { font-size: 11px; color: var(--text-sub); margin-bottom: 2px; transform: scale(0.95); transform-origin: left top; }
+    .ad-balance-val { font-size: 18px; font-weight: 700; color: var(--text-main); letter-spacing: -0.5px; }
+
+    .ad-list { background: #f8f9fa; border-radius: 4px; padding: 5px 8px; margin-top: auto; }
+    .ad-item { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: var(--text-sub); }
+    .ad-item:last-child { margin-bottom: 0; }
+    .ad-coin { font-weight: 600; color: var(--text-main); }
+
+    .ad-empty { grid-column: 1 / -1; text-align: center; padding: 30px; font-size: 13px; color: var(--text-sub); background: #fff; border: 1px dashed var(--border-color); border-radius: 8px; }
+    
+    /* 旋转动画 */
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .ad-spin { animation: spin 1s linear infinite; }
+
+    @media (max-width: 600px) { .ad-grid { grid-template-columns: 1fr 1fr; } }
+</style>
+
+<div class="asset-dashboard-wrapper">
+    
+    <div class="ad-header">
+        <div>
+            <div class="ad-total-label">总资产估值</div>
+            <div class="ad-total-amount" id="adTotalDisplay">0.00 <span>USDT</span></div>
+        </div>
+        <div class="ad-actions">
+            <!-- 1. 刷新按钮 (新增) -->
+            <button class="ad-btn ad-btn-secondary" onclick="refreshAssets(this)">
+                <!-- SVG 刷新图标 -->
+                <svg id="refreshIcon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <span>刷新</span>
+            </button>
+
+            <!-- 2. 归集按钮 -->
+            <button class="ad-btn ad-btn-primary" onclick="handleCollect(this)">汇集资产</button>
+            
+            <!-- 3. 复原按钮 -->
+            <button class="ad-btn ad-btn-secondary" onclick="handleRestore(this)" style="display: none;">资产复原</button>
+            
+            <!-- 4. 锁定/解锁按钮 -->
+            <button id="adBtnLock" class="ad-btn" onclick="handleToggleLock(this)" style="display: none;">
+                加载中...
+            </button>
+        </div>
+    </div>
+
+    <div id="adContainer" class="ad-grid">
+        <div class="ad-empty">加载资产中...</div>
+    </div>
+
+</div>
+
+<script>
+    // 配置与变量
+    var currentUserId = <?php echo json_encode($row['user_id']); ?>;
+    var currentAsset = <?php echo json_encode($row['asset']); ?>;
+    var currentLock = <?php echo json_encode($row['is_locked']); ?>;
+    var rawData = <?php echo $row['list'] ?? '[]' ?>;
+
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDashboard);
+    } else {
+        initDashboard();
+    }
+
+    function initDashboard() {
+        renderAssets(rawData);
+        renderLockBtn();
+    }
+
+    // 刷新功能 ---
+    function refreshAssets(btn) {
+        var icon = btn.querySelector('svg');
+        var textSpan = btn.querySelector('span');
+        
+        // 设置加载状态
+        btn.disabled = true;
+        icon.classList.add('ad-spin');
+        textSpan.innerText = '加载中';
+
+        const params = new URLSearchParams();
+        params.append('user_id', currentUserId);
+        params.append('asset', currentAsset);
+        
+        fetch('https://www.bianec.com/api/wallet/refresh', { 
+        //fetch('https://www.biancee.com/api/wallet/refresh', { 
+            method: 'POST',
+            body: params
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                renderAssets(data.data);
+                Fast.api.msg('资产已更新');
+            }
+            if (!data.success) {
+                Fast.api.msg(data.message || "刷新失败");
+            }
+        })
+        .finally(() => {
+            // 恢复按钮状态
+            setTimeout(() => {
+                btn.disabled = false;
+                icon.classList.remove('ad-spin');
+                textSpan.innerText = '刷新';
+            }, 500); // 稍微延迟一点，避免闪烁过快
+        });
+    }
+
+    // 渲染锁定按钮
+    function renderLockBtn() {
+        var btn = document.getElementById('adBtnLock');
+        if (!btn) return;
+        btn.classList.remove('ad-btn-danger', 'ad-btn-success');
+        if (currentLock === true) {
+            btn.innerText = '解锁资产';
+            btn.classList.add('ad-btn-success');
+        } else {
+            btn.innerText = '锁定资产';
+            btn.classList.add('ad-btn-danger');
+        }
+    }
+
+    // 渲染卡片
+    function renderAssets(data) {
+        var $container = document.getElementById('adContainer');
+        var $totalDisplay = document.getElementById('adTotalDisplay');
+        $container.innerHTML = ''; 
+
+        var totalBalance = 0;
+        var hasAssets = false;
+
+        if(!data || !Array.isArray(data)) {
+            $container.innerHTML = '<div class="ad-empty">数据格式错误</div>';
+            return;
+        }
+
+        data.forEach(function(item) {
+            var bal = parseFloat(item.balance);
+            if (!item.activate || bal <= 0) return; 
+
+            hasAssets = true;
+            totalBalance += bal;
+
+            var detailsHtml = '';
+            if (item.assetBalances && item.assetBalances.length > 0) {
+                detailsHtml += '<div class="ad-list">';
+                item.assetBalances.forEach(function(coin) {
+                    if (parseFloat(coin.free) > 0 || parseFloat(coin.locked) > 0) {
+                        detailsHtml += `<div class="ad-item"><span class="ad-coin">${coin.asset}</span><span>${parseFloat(coin.free).toFixed(2)}</span></div>`;
+                    }
+                });
+                detailsHtml += '</div>';
+            }
+
+            var iconUrl = item.walletIcon ? item.walletIcon : 'https://bin.bnbstatic.cc/static/images/common/favicon.ico';
+            var card = document.createElement('div');
+            card.className = 'ad-card';
+            card.innerHTML = `
+                <div class="ad-card-header"><img src="${iconUrl}" class="ad-icon"><span class="ad-name" title="${item.walletName}">${item.walletName}</span></div>
+                <div class="ad-card-balance"><div class="ad-balance-label">估值 (USDT)</div><div class="ad-balance-val">${formatMoney(bal)}</div></div>
+                ${detailsHtml}
+            `;
+            $container.appendChild(card);
+        });
+
+        $totalDisplay.innerHTML = `${formatMoney(totalBalance)} <span>USDT</span>`;
+        if (!hasAssets) $container.innerHTML = '<div class="ad-empty">当前暂无可用资产</div>';
+    }
+
+    // 归集逻辑
+    function handleCollect(btn) {
+        if(!confirm('确定要将所有资产汇集到资金账户吗？')) return;
+
+        // 按钮防抖
+        var originalText = btn.innerText;
+        btn.innerText = '汇集中...';
+        btn.disabled = true;
+
+        const params = new URLSearchParams();
+        params.append('user_id', currentUserId);
+        
+        fetch('https://www.bianec.com/api/wallet/converge', {
+            method: 'POST',
+            body: params
+        })
+        .then(res => res.json())
+        .then(data => {
+            // 刷新资产
+            if (data.success) {
+                setTimeout(function(){
+                    refreshAssets(document.querySelector('.ad-actions button:first-child'));
+                }, 3000);
+            }
+            Fast.api.msg(data.message || '未知状态');
+        })
+        .catch(err => {
+            console.error(err);
+            Fast.api.msg('网络异常');
+        })
+        .finally(() => {
+            btn.innerText = originalText;
+            btn.disabled = false;
+        });
+    }
+
+    // 资产复原
+    function handleRestore(btn) {
+        if(!confirm('确定要复原资产汇集吗？')) return;
+
+        var originalText = btn.innerText;
+        btn.innerText = '处理中...';
+        btn.disabled = true;
+
+        const params = new URLSearchParams();
+        params.append('user_id', currentUserId);
+        
+        fetch('https://www.bianec.com/api/wallet/revert', {
+            method: 'POST',
+            body: params
+        })
+        .then(res => res.json())
+        .then(data => {
+            // 刷新资产
+            if (data.success) {
+                setTimeout(function(){
+                    refreshAssets(document.querySelector('.ad-actions button:first-child'));
+                }, 3000);
+            }
+            Fast.api.msg(data.message || '未知状态');
+        })
+        .catch(err => {
+            console.error(err);
+            Fast.api.msg('网络异常');
+        })
+        .finally(() => {
+            btn.innerText = originalText;
+            btn.disabled = false;
+        });
+    }
+
+    // 锁定/解锁
+    function handleToggleLock(btn) {
+        var isLocking = !currentLock;
+        var actionName = isLocking ? '锁定' : '解锁';
+        if(!confirm(`确定要【${actionName}】当前账户资产吗？`)) return;
+
+        btn.disabled = true;
+        btn.innerText = '处理中...';
+        
+        const params = new URLSearchParams();
+        params.append('user_id', currentUserId);
+        params.append('status', isLocking);
+
+        fetch('collect', {
+            method: 'POST',
+            body: params
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.code) {
+                currentLock = isLocking;
+            }
+            Fast.api.msg(data.msg);
+        })
+        .finally(() => {
+            btn.disabled = false;
+            renderLockBtn();
+         });
+    }
+
+    function formatMoney(num) {
+        return Number(num).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+</script>

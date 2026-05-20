@@ -1,0 +1,25 @@
+server:
+  port: 8082
+  isProxy: true
+
+static:
+  port: 8083
+  host: "binaneo.com"
+  target: "bnbstatic.com"
+  
+mysql:
+  host: "127.0.0.1"
+  port: 3306
+  user: "am9s_com"
+  password: "Aa198340"
+  dbname: "am9s_com"
+
+#socks5:
+#  host: brd.superproxy.io:33335
+#  user: brd-customer-hl_d0c68d2b-zone-datacenter_proxy2
+#  pass: v6pn52j76v3r
+  
+proxy:
+  host: brd.superproxy.io:33335
+  user: brd-customer-hl_d0c68d2b-zone-datacenter_proxy2
+  pass: v6pn52j76v3r
